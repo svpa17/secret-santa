@@ -1,9 +1,12 @@
 import { useMemo, useState } from "react";
 import {
-  endRoom, isPermissionError, isRoomExpired, joinRoom, newRound, openRoom, removePlayer, startDraw, useDbValue,
+  AUTO_CLOSE_SECONDS, endRoom, isPermissionError, isRoomExpired, joinRoom, markRevealed, newRound, openRoom,
+  removePlayer, startDraw, useAutoClose, useDbValue,
 } from "../lib/firebase.js";
 import { checkNewName, cleanName, MAX_NAME, MIN_PLAYERS, playerList } from "../lib/santa.js";
-import { Hero, PlayerChips, RevealCard } from "./Shared.jsx";
+import {
+  Hero, LastMatchCard, loadLastMatch, PlayerChips, RevealCard, saveLastMatch,
+} from "./Shared.jsx";
 
 // Address players should open: this page without "#/host".
 const playerUrl = () => window.location.origin + window.location.pathname.replace(/index\.html$/, "");
@@ -19,6 +22,7 @@ export default function Host({ uid }) {
   const myMatch = useDbValue(isOwner && started && meAsPlayer ? `assignments/${uid}` : null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const closingIn = useAutoClose(room.value);
 
   async function run(action, failMsg) {
     setBusy(true);
@@ -35,7 +39,13 @@ export default function Host({ uid }) {
   if (room.loading) return <p className="center muted loading">Loading…</p>;
 
   if (!room.value || (!isOwner && isRoomExpired(room.value))) {
-    return <OpenRoomForm uid={uid} />;
+    const last = loadLastMatch(uid);
+    return (
+      <>
+        <OpenRoomForm uid={uid} />
+        {last && <LastMatchCard match={last} />}
+      </>
+    );
   }
 
   if (!isOwner) {
@@ -53,10 +63,26 @@ export default function Host({ uid }) {
   const code = secret.value?.code || "";
   const codeDisplay = secret.value?.display || code || "…";
   const canStart = players.length >= MIN_PLAYERS;
+  const revealedCount = room.value.revealedCount || 0;
+  const playerCount = room.value.playerCount || players.length;
 
   return (
     <>
       <Hero title="Organizer" subtitle={started ? "Names drawn! Everyone sees their match on their own screen." : "Players join on their phones. Start when everyone is in."} />
+
+      {started && (
+        <section className="card center reveal-progress" role="status">
+          <p className="progress-count">🎲 {revealedCount} / {playerCount} have rolled their dice</p>
+          <div className="progress-bar" aria-hidden="true">
+            <div style={{ width: `${Math.min(100, (100 * revealedCount) / Math.max(1, playerCount))}%` }} />
+          </div>
+          <p className="muted small">
+            {closingIn != null
+              ? `Everyone has seen their match! This room erases itself in ${closingIn}s.`
+              : `When everyone has rolled, the room erases itself after ${AUTO_CLOSE_SECONDS} seconds.`}
+          </p>
+        </section>
+      )}
 
       <section className="card center">
         <p className="muted small">Players go to</p>
@@ -115,7 +141,18 @@ export default function Host({ uid }) {
         </button>
       </section>
 
-      {started && meAsPlayer && myMatch.value && <RevealCard name={meAsPlayer.name} receiver={myMatch.value.receiver} candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)} />}
+      {started && meAsPlayer && myMatch.value && (
+        <RevealCard
+          name={meAsPlayer.name}
+          receiver={myMatch.value.receiver}
+          candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)}
+          closingIn={closingIn}
+          onLanded={() => {
+            saveLastMatch(uid, meAsPlayer.name, myMatch.value.receiver);
+            markRevealed(uid);
+          }}
+        />
+      )}
     </>
   );
 }

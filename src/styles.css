@@ -261,3 +261,8 @@ code { background: #f5ece4; padding: 1px 5px; border-radius: 5px; }
   .dice { transition-duration: 0.3s; }
   .dice-scene .dice-hop, .dice-scene .dice-shadow { animation: none !important; }
 }
+
+/* ---------- Reveal progress (organizer) ---------- */
+.progress-count { font-weight: 700; font-size: 1.1rem; margin: 0 0 10px; }
+.progress-bar { height: 10px; border-radius: 999px; background: #f3e3d6; overflow: hidden; margin: 0 0 10px; }
+.progress-bar > div { height: 100%; background: linear-gradient(90deg, var(--green), #2fa36b); transition: width 0.5s ease; }

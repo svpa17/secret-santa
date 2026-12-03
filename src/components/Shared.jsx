@@ -23,13 +23,18 @@ const labelSize = (s) => ([...s].length <= 6 ? "lg" : [...s].length <= 12 ? "md"
  * "Roll the dice" reveal: a 3D die with player names on its faces tumbles in place
  * and lands on `receiver`. `candidates` = names that may appear on the other faces.
  */
-export function RevealCard({ name, receiver, candidates = [] }) {
+export function RevealCard({ name, receiver, candidates = [], onLanded, closingIn = null }) {
   const faces = useMemo(() => diceFaces(receiver, candidates), [receiver, candidates.join("\u0000")]);
   const [phase, setPhase] = useState("idle"); // idle → rolling → landed
   const [rotation, setRotation] = useState({ x: -20, y: 25 });
   const landedTimer = useRef(null);
+  const onLandedRef = useRef(onLanded);
+  onLandedRef.current = onLanded;
 
   useEffect(() => () => clearTimeout(landedTimer.current), []);
+  useEffect(() => {
+    if (phase === "landed") onLandedRef.current?.();
+  }, [phase]);
 
   function roll() {
     if (phase !== "idle") return;
@@ -86,8 +91,45 @@ export function RevealCard({ name, receiver, candidates = [] }) {
           <p className="muted">You're the Secret Santa for</p>
           <p className="receiver">{receiver}</p>
           <p className="muted small">🤫 Keep it secret!</p>
+          {closingIn != null && (
+            <p className="muted small">Everyone has seen their match. This room erases itself in {closingIn}s.</p>
+          )}
         </div>
       )}
+    </section>
+  );
+}
+
+// ---------- Result kept on this device after the room is erased ----------
+
+const lastMatchKey = (uid) => `secret-santa:last-match:${uid}`;
+
+export function saveLastMatch(uid, name, receiver) {
+  try {
+    localStorage.setItem(lastMatchKey(uid), JSON.stringify({ name, receiver, at: Date.now() }));
+  } catch {
+    /* private mode etc. */
+  }
+}
+
+export function loadLastMatch(uid) {
+  try {
+    return JSON.parse(localStorage.getItem(lastMatchKey(uid)) || "null");
+  } catch {
+    return null;
+  }
+}
+
+/** Shown after the room was erased: this device's own saved result. */
+export function LastMatchCard({ match }) {
+  return (
+    <section className="card center">
+      <div className="hero-icon" aria-hidden="true">🎁</div>
+      <p className="event">Your last Secret Santa</p>
+      <h1>Hi {match.name}!</h1>
+      <p className="muted">You're the Secret Santa for</p>
+      <p className="receiver">{match.receiver}</p>
+      <p className="muted small">The room has been erased. Only this phone remembers your match. 🤫</p>
     </section>
   );
 }

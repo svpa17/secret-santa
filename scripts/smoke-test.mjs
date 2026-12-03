@@ -72,7 +72,9 @@ names.join() === "Ana,Ben,Cat,Host" ? ok("player list is Ana, Ben, Cat, Host") :
 // --- Draw ---
 const uids = [host, ana, ben, cat].map((u) => u.uid);
 const nameOf = Object.fromEntries(Object.entries(players || {}).map(([uid, p]) => [uid, p.name]));
-const updates = { "room/status": "started", "room/startedAt": serverTimestamp() };
+const updates = {
+  "room/status": "started", "room/startedAt": serverTimestamp(), "room/playerCount": 4, "room/revealedCount": 0,
+};
 for (const { giver, receiver } of derange(uids)) updates[`assignments/${giver}`] = { receiver: nameOf[receiver] };
 await expectAllowed("host starts the shuffle", () => update(ref(host.db), updates));
 
@@ -90,13 +92,37 @@ await expectDenied("Ana can't list all matches", () => get(ref(ana.db, "assignme
 await expectDenied("host can't list all matches either", () => get(ref(host.db, "assignments")));
 await expectDenied("nobody can join after the shuffle", () => join(late, "Late"));
 
-// --- Cleanup ---
-await expectDenied("Ana can't end the room", () => update(ref(ana.db), { room: null }));
-await expectAllowed("host ends the room", () => update(ref(host.db), {
-  room: null, roomSecret: null, players: null, joinCodes: null, assignments: null,
-}));
+// --- Reveal tracking & auto-close ---
+const ALL = { room: null, roomSecret: null, players: null, joinCodes: null, assignments: null, revealed: null };
+const count = async (u) => (await get(ref(u.db, "room/revealedCount"))).val() || 0;
+const reveal = async (u) => update(ref(u.db), { [`revealed/${u.uid}`]: true, "room/revealedCount": (await count(u)) + 1 });
+// Same as the app's markRevealed: retry when someone else bumped the count first.
+async function revealWithRetry(u) {
+  for (let i = 0; i < 8; i++) {
+    try { await reveal(u); return; } catch (e) {
+      if (!/permission/i.test(e.message)) throw e;
+      await new Promise((r) => setTimeout(r, 150 + Math.random() * 450));
+    }
+  }
+  throw new Error("gave up after retries");
+}
+
+await expectDenied("Ana can't end the room before everyone revealed", () => update(ref(ana.db), ALL));
+await expectDenied("Ben can't mark revealed without bumping the count", () => update(ref(ben.db), { [`revealed/${ben.uid}`]: true }));
+await expectDenied("Ben can't bump the count by 2", () => update(ref(ben.db), { [`revealed/${ben.uid}`]: true, "room/revealedCount": 2 }));
+await expectDenied("outsider (not a player) can't bump the count", () => update(ref(outsider.db), { [`revealed/${outsider.uid}`]: true, "room/revealedCount": 1 }));
+await expectAllowed("Ana reveals", () => reveal(ana));
+await expectDenied("Ana can't reveal twice", () => reveal(ana));
+await expectDenied("Ben can't change the player count", () => update(ref(ben.db), { "room/playerCount": 1 }));
+await expectAllowed("Ben reveals", () => reveal(ben));
+await expectDenied("still can't close with 2 of 4 revealed", () => update(ref(cat.db), ALL));
+await expectAllowed("host and Cat reveal at the same moment (one retries)", () => Promise.all([revealWithRetry(host), revealWithRetry(cat)]));
+(await count(ana)) === 4 ? ok("revealed count is 4 of 4") : bad(`revealed count is ${await count(ana)}`);
+await expectAllowed("any player can close the room once everyone revealed", () => update(ref(cat.db), ALL));
 const after = (await get(ref(host.db, "room"))).val();
 after === null ? ok("room is gone") : bad("room still exists");
+const leftover = (await get(ref(ana.db, `assignments/${ana.uid}`))).val();
+leftover === null ? ok("matches were erased too") : bad("Ana's match is still stored");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

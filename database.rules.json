@@ -2,31 +2,42 @@
   "rules": {
     "room": {
       ".read": "auth != null",
-      ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid || data.child('createdAt').val() < now - 86400000)",
-      ".validate": "!newData.exists() || (newData.child('ownerUid').val() === auth.uid && newData.hasChildren(['status', 'createdAt']))"
+      ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid || data.child('createdAt').val() < now - 86400000 || (!newData.exists() && data.child('status').val() === 'started' && data.child('playerCount').val() > 0 && data.child('revealedCount').val() >= data.child('playerCount').val()))",
+      ".validate": "!newData.exists() || (newData.hasChildren(['ownerUid', 'status', 'createdAt']) && (newData.child('ownerUid').val() === auth.uid || newData.child('ownerUid').val() === data.child('ownerUid').val()))",
+      "revealedCount": {
+        ".write": "auth != null && root.child('room/status').val() === 'started' && root.child('assignments/' + auth.uid).exists() && !root.child('revealed/' + auth.uid).exists() && newData.parent().parent().child('revealed/' + auth.uid).val() === true",
+        ".validate": "newData.isNumber() && (root.child('room/ownerUid').val() === auth.uid || newData.val() === (data.exists() ? data.val() : 0) + 1)"
+      }
     },
     "roomSecret": {
       ".read": "auth != null && root.child('room/ownerUid').val() === auth.uid",
-      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || newData.parent().child('room/ownerUid').val() === auth.uid)"
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || newData.parent().child('room/ownerUid').val() === auth.uid || (!newData.exists() && root.child('room/status').val() === 'started' && root.child('room/playerCount').val() > 0 && root.child('room/revealedCount').val() >= root.child('room/playerCount').val()))"
     },
     "players": {
       ".read": "auth != null",
-      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || (!newData.exists() && root.child('room/status').val() === 'started' && root.child('room/playerCount').val() > 0 && root.child('room/revealedCount').val() >= root.child('room/playerCount').val()))",
       "$uid": {
         ".write": "auth != null && $uid === auth.uid && root.child('room/status').val() === 'lobby'",
         ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.parent().parent().child('joinCodes/' + $uid).val() === root.child('roomSecret/code').val())"
       }
     },
     "joinCodes": {
-      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || (!newData.exists() && root.child('room/status').val() === 'started' && root.child('room/playerCount').val() > 0 && root.child('room/revealedCount').val() >= root.child('room/playerCount').val()))",
       "$uid": {
         ".write": "auth != null && $uid === auth.uid"
       }
     },
     "assignments": {
-      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || (!newData.exists() && root.child('room/status').val() === 'started' && root.child('room/playerCount').val() > 0 && root.child('room/revealedCount').val() >= root.child('room/playerCount').val()))",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "revealed": {
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || (!newData.exists() && root.child('room/status').val() === 'started' && root.child('room/playerCount').val() > 0 && root.child('room/revealedCount').val() >= root.child('room/playerCount').val()))",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && $uid === auth.uid && !data.exists() && newData.val() === true && root.child('assignments/' + $uid).exists() && newData.parent().parent().child('room/revealedCount').val() === (root.child('room/revealedCount').exists() ? root.child('room/revealedCount').val() : 0) + 1"
       }
     }
   }

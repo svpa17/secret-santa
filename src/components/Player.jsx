@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
-import { isPermissionError, joinRoom, removePlayer, useDbValue } from "../lib/firebase.js";
+import {
+  isPermissionError, joinRoom, markRevealed, removePlayer, useAutoClose, useDbValue,
+} from "../lib/firebase.js";
 import { checkNewName, cleanName, MAX_NAME, playerList } from "../lib/santa.js";
-import { Hero, PlayerChips, RevealCard } from "./Shared.jsx";
+import {
+  Hero, LastMatchCard, loadLastMatch, PlayerChips, RevealCard, saveLastMatch,
+} from "./Shared.jsx";
 
 export default function Player({ uid }) {
   // Form state lives here (not in JoinForm) so it survives re-renders while a join is checked.
@@ -12,10 +16,13 @@ export default function Player({ uid }) {
   const me = players.find((p) => p.uid === uid);
   const started = room.value?.status === "started";
   const assignment = useDbValue(me && started ? `assignments/${uid}` : null);
+  const closingIn = useAutoClose(room.value);
 
   if (room.loading || playersDb.loading) return <p className="center muted loading">Loading…</p>;
 
   if (!room.value) {
+    const last = loadLastMatch(uid);
+    if (last) return <LastMatchCard match={last} />;
     return (
       <>
         <Hero subtitle="Waiting for the organizer to open a room." />
@@ -59,7 +66,19 @@ export default function Player({ uid }) {
         </section>
       );
     }
-    return <RevealCard name={me.name} receiver={assignment.value.receiver} candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)} />;
+    const { receiver } = assignment.value;
+    return (
+      <RevealCard
+        name={me.name}
+        receiver={receiver}
+        candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)}
+        closingIn={closingIn}
+        onLanded={() => {
+          saveLastMatch(uid, me.name, receiver);
+          markRevealed(uid);
+        }}
+      />
+    );
   }
 
   return (
