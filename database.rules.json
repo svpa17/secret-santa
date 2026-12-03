@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "room": {
+      ".read": "auth != null",
+      ".write": "auth != null && (!data.exists() || data.child('ownerUid').val() === auth.uid || data.child('createdAt').val() < now - 86400000)",
+      ".validate": "!newData.exists() || (newData.child('ownerUid').val() === auth.uid && newData.hasChildren(['status', 'createdAt']))"
+    },
+    "roomSecret": {
+      ".read": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      ".write": "auth != null && (root.child('room/ownerUid').val() === auth.uid || newData.parent().child('room/ownerUid').val() === auth.uid)"
+    },
+    "players": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      "$uid": {
+        ".write": "auth != null && $uid === auth.uid && root.child('room/status').val() === 'lobby'",
+        ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.parent().parent().child('joinCodes/' + $uid).val() === root.child('roomSecret/code').val())"
+      }
+    },
+    "joinCodes": {
+      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      "$uid": {
+        ".write": "auth != null && $uid === auth.uid"
+      }
+    },
+    "assignments": {
+      ".write": "auth != null && root.child('room/ownerUid').val() === auth.uid",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

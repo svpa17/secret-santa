@@ -1,4 +1,4 @@
-// Core Secret Santa logic. No React or browser APIs here, so Node tests can import it.
+// Core Secret Santa logic. No React or Firebase here, so Node tests can import it.
 
 /** Uniform random integer in [0, max). Rejection sampling avoids modulo bias. */
 export function randomInt(max) {
@@ -23,69 +23,41 @@ export function shuffle(arr) {
 
 /**
  * Uniform random derangement: shuffle until nobody gets themselves.
- * Returns [{ giver, receiver }] in the same order as `names`.
+ * Returns [{ giver, receiver }] in the same order as `items`.
  */
-export function derange(names) {
-  if (!Array.isArray(names) || names.length < 2) throw new Error("Need at least 2 names");
+export function derange(items) {
+  if (!Array.isArray(items) || items.length < 2) throw new Error("Need at least 2 players");
   for (;;) {
-    const receivers = shuffle(names);
-    if (receivers.every((r, i) => r !== names[i])) {
-      return names.map((giver, i) => ({ giver, receiver: receivers[i] }));
+    const receivers = shuffle(items);
+    if (receivers.every((r, i) => r !== items[i])) {
+      return items.map((giver, i) => ({ giver, receiver: receivers[i] }));
     }
   }
 }
 
-function toBase64Url(str) {
-  const bytes = new TextEncoder().encode(str);
-  let bin = "";
-  bytes.forEach((b) => (bin += String.fromCharCode(b)));
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(token) {
-  let b64 = token.replace(/-/g, "+").replace(/_/g, "/");
-  while (b64.length % 4) b64 += "=";
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-}
-
-export function encodeAssignment({ event, giver, receiver }) {
-  const payload = { v: 1, g: giver, r: receiver };
-  if (event) payload.e = event;
-  return toBase64Url(JSON.stringify(payload));
-}
-
-/** Returns { event, giver, receiver } or null if the token is invalid. */
-export function decodeAssignment(token) {
-  try {
-    const o = JSON.parse(fromBase64Url(token));
-    if (!o || o.v !== 1 || typeof o.g !== "string" || !o.g || typeof o.r !== "string" || !o.r) {
-      return null;
-    }
-    return { event: typeof o.e === "string" ? o.e : "", giver: o.g, receiver: o.r };
-  } catch {
-    return null;
-  }
-}
+export const MIN_PLAYERS = 3;
+export const MAX_NAME = 40;
 
 export const cleanName = (s) => s.trim().replace(/\s+/g, " ");
-const normalize = (s) => cleanName(s).toLowerCase();
+const nameKey = (s) => cleanName(s).toLowerCase();
 
-/** Returns an error message, or "" when the names are OK. */
-export function validateNames(names) {
-  const cleaned = names.map(cleanName);
-  if (cleaned.some((n) => !n)) return "Every player needs a name (or remove the empty row).";
-  if (cleaned.length < 3) return "You need at least 3 players.";
-  const seen = new Set();
-  for (const n of cleaned) {
-    const k = normalize(n);
-    if (seen.has(k)) return `"${n}" is listed twice. Add a last name or initial to tell them apart.`;
-    seen.add(k);
+/** Join codes are compared ignoring case and surrounding spaces. */
+export const normalizeCode = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Returns an error message for a name someone wants to join with, or "". */
+export function checkNewName(name, existingNames) {
+  const n = cleanName(name);
+  if (!n) return "Please enter your name.";
+  if (n.length > MAX_NAME) return `Names can be at most ${MAX_NAME} characters.`;
+  if (existingNames.some((e) => nameKey(e) === nameKey(n))) {
+    return `Someone called "${n}" already joined. Add a last name or initial.`;
   }
   return "";
 }
 
-/** `base` like "http://192.168.1.20:5173" (no trailing slash). */
-export function buildLink(base, assignment) {
-  return `${base.replace(/\/+$/, "")}/#${encodeAssignment(assignment)}`;
+/** Players map from the database → array sorted by join time. */
+export function playerList(playersObj) {
+  return Object.entries(playersObj || {})
+    .map(([uid, p]) => ({ uid, name: p.name, joinedAt: p.joinedAt || 0 }))
+    .sort((a, b) => a.joinedAt - b.joinedAt);
 }

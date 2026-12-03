@@ -1,64 +1,58 @@
-# 🎅 Secret Santa
+# 🎅 Secret Santa — live room
 
-A small React + Vite website for running a Secret Santa draw with any number of players (3 or more).
+A Kahoot-style Secret Santa: the organizer opens a room with a join code, everyone joins on their phone with their name, and when the organizer presses **Start shuffling**, each player's screen shows only their own match.
 
-**Live site:** https://svpa17.github.io/secret-santa/. It works from anywhere, on Wi‑Fi or mobile data. Every push to `main` redeploys it automatically through GitHub Actions.
+**Live site:** https://svpa17.github.io/secret-santa/
+**Organizer screen:** https://svpa17.github.io/secret-santa/#/host
 
-You can also run it on your PC, and anyone on the **same Wi‑Fi / network** can open it using your PC's IP address (see below).
+Built with React + Vite, hosted on GitHub Pages, and uses a Firebase Realtime Database to sync the room live. Every push to `main` redeploys automatically through GitHub Actions.
 
-## Run it (one time setup, then one command)
-You need [Node.js](https://nodejs.org) installed.
+## How to play
+1. **Organizer:** open `…/#/host`, type a join code (anything you like), add your own name if you're playing too, and click **Open room**.
+2. **Players:** open the live site, enter the join code and their name, and wait on the "You're in!" screen. The organizer sees names appear live and can remove someone with ✕.
+3. **Organizer:** once everyone is in (at least 3 players), click **🎲 Start shuffling**.
+4. Every player's screen changes on its own to **Tap to reveal**, and shows only *their* match.
+5. Afterwards: **New round** reshuffles the same players, and **End room** deletes everything.
 
+Only one room exists at a time. If the organizer loses their device, the room can be replaced 24 hours after it was opened. A player who closes the page and reopens it on the same phone is still the same player.
+
+## Security
+Everyone signs in anonymously (no account needed). The database rules in [`database.rules.json`](database.rules.json) make sure that:
+- joining only works with the correct join code, and only before the shuffle;
+- only the organizer can see the code, remove players, shuffle, or end the room;
+- each player can read **only their own match**. Nobody can list all matches, not even the organizer's screen.
+
+The organizer's browser does the shuffle, so a technically skilled organizer *could* peek, so the honour system still applies 😉.
+
+If you change `database.rules.json`, paste it into Firebase console → Realtime Database → Rules → Publish.
+
+## Run it locally
 ```powershell
 npm install
 ```
 
 ```powershell
-npm start
+npm run dev
 ```
 
-This builds the site and serves it. You'll see something like:
-
-```
-➜  Local:   http://localhost:5173/
-➜  Network: http://192.168.100.61:5173/
-```
-
-- **You** (the organizer) open `http://localhost:5173` on your PC.
-- **Everyone else** opens the `Network` address on their phone or laptop. They need to be on the same Wi‑Fi.
-- Stop the server with `Ctrl + C`. Keep it running until everyone has opened their link.
-
-For development with live reload, use `npm run dev` instead.
-
-## Using it
-1. Type everyone's name (and an event name if you like), then click **Draw names**.
-2. Each player gets a personal link that already uses your PC's network address. If the PC has several network adapters, pick the right one from the dropdown at the top.
-3. Copy or Share each link to **only that person**. They open it, tap reveal, and see who they're gifting to.
-
-The draw isn't saved. If you reload the organizer page, draw again and send the new links.
-
-## If other devices can't connect
-Windows Firewall blocks incoming connections by default:
-1. The first time you run `npm start`, Windows may ask whether **Node.js** may communicate on networks. Click **Allow**.
-2. If your network is set to **Public**, switch it to **Private**: Settings → Network & internet → Wi‑Fi (or Ethernet) → your network → *Network profile type* → **Private**. Only do this on a network you trust, like home Wi‑Fi.
-3. Check that the other device is on the same Wi‑Fi (not mobile data or a guest network).
-
-## Reaching people outside your network
-The Network address only works inside your home or office network. For friends elsewhere, either deploy the `dist` folder (after `npm run build`) to a free host like Netlify Drop or GitHub Pages, or use a tunnel such as `cloudflared tunnel --url http://localhost:5173`. Either way, open the organizer page at the public address so the links use it.
-
-## Privacy, honestly
-- The assignment is stored inside each link, after the `#`, which browsers never send to the server.
-- It's **encoded, not encrypted**. Each player only sees their own match. As the organizer you *could* decode the links to see who has whom, so the honour system applies to you 😉.
+Then open http://localhost:5173 (players) and http://localhost:5173/#/host (organizer). Add `?fresh` before the `#` (e.g. `http://localhost:5173/?fresh#/host`) to get a separate throwaway identity per tab, which is handy for testing several players in one browser.
 
 ## Tests
 ```powershell
 npm test
 ```
 
+```powershell
+node scripts/smoke-test.mjs
+```
+
+`npm test` checks the shuffle and name rules offline. `scripts/smoke-test.mjs` simulates a host and players against the **real** database and checks that every cheating attempt is blocked. It refuses to run while a room is open, and it ends its own test room.
+
 ## Project layout
-- `src/lib/santa.js`: draw algorithm, link encoding and name validation (no React)
-- `src/components/Organizer.jsx`: organizer page
-- `src/components/Reveal.jsx`: player reveal page
-- `src/App.jsx`: picks which page to show from the URL
-- `vite.config.js`: serves on all network interfaces (port 5173) and finds your PC's network IPs
-- `tests/santa.test.mjs`: tests
+- `src/components/Host.jsx`: organizer screen (open room, live player list, shuffle)
+- `src/components/Player.jsx`: player screen (join, wait, reveal)
+- `src/components/Shared.jsx`: reveal card and player chips
+- `src/lib/firebase.js`: Firebase connection, live data hook, and room actions
+- `src/lib/santa.js`: shuffle and name rules (no Firebase)
+- `src/firebase-config.js`: Firebase project config (public by design)
+- `database.rules.json`: database security rules
