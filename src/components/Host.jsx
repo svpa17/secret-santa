@@ -115,7 +115,7 @@ export default function Host({ uid }) {
         </button>
       </section>
 
-      {started && meAsPlayer && myMatch.value && <RevealCard name={meAsPlayer.name} receiver={myMatch.value.receiver} />}
+      {started && meAsPlayer && myMatch.value && <RevealCard name={meAsPlayer.name} receiver={myMatch.value.receiver} candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)} />}
     </>
   );
 }

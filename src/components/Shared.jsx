@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { diceFaces, randomInt } from "../lib/santa.js";
 
 export function Hero({ icon = "🎅", title = "Secret Santa", subtitle }) {
   return (
@@ -10,20 +11,78 @@ export function Hero({ icon = "🎅", title = "Secret Santa", subtitle }) {
   );
 }
 
-/** "Tap to reveal" card showing who `name` is gifting to. */
-export function RevealCard({ name, receiver }) {
-  const [revealed, setRevealed] = useState(false);
+// Cube rotation (x, y in degrees) that brings each face to the front.
+// Face order matches the CSS classes face-0 … face-5: front, back, right, left, top, bottom.
+const FACE_ROTATION = [
+  [0, 0], [0, 180], [0, -90], [0, 90], [-90, 0], [90, 0],
+];
+
+const labelSize = (s) => ([...s].length <= 6 ? "lg" : [...s].length <= 12 ? "md" : "sm");
+
+/**
+ * "Roll the dice" reveal: a 3D die with player names on its faces tumbles in place
+ * and lands on `receiver`. `candidates` = names that may appear on the other faces.
+ */
+export function RevealCard({ name, receiver, candidates = [] }) {
+  const faces = useMemo(() => diceFaces(receiver, candidates), [receiver, candidates.join("\u0000")]);
+  const [phase, setPhase] = useState("idle"); // idle → rolling → landed
+  const [rotation, setRotation] = useState({ x: -20, y: 25 });
+  const landedTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(landedTimer.current), []);
+
+  function roll() {
+    if (phase !== "idle") return;
+    const [fx, fy] = FACE_ROTATION[faces.target];
+    // Several full turns on both axes, then settle exactly on the target face.
+    const spinsX = 3 + randomInt(2);
+    const spinsY = 3 + randomInt(2);
+    setRotation({ x: fx + 360 * spinsX, y: fy + 360 * spinsY });
+    setPhase("rolling");
+    // Fallback in case transitionend doesn't fire (e.g. reduced motion).
+    landedTimer.current = setTimeout(() => setPhase("landed"), 3200);
+  }
+
+  function onTransitionEnd(e) {
+    if (e.propertyName !== "transform" || phase !== "rolling") return;
+    clearTimeout(landedTimer.current);
+    setPhase("landed");
+  }
+
   return (
     <section className="card center">
-      <div className="hero-icon" aria-hidden="true">🎁</div>
       <p className="event">The names are drawn!</p>
       <h1>Hi {name}!</h1>
-      {!revealed ? (
-        <button type="button" className="btn primary big" onClick={() => setRevealed(true)}>
-          Tap to reveal who you're gifting to
+      <p className="muted">{phase === "idle" ? "Roll the dice to find out who you're gifting to." : phase === "rolling" ? "Rolling…" : " "}</p>
+
+      <div className={`dice-scene ${phase}`}>
+        <div className="dice-hop">
+          <div
+            className="dice"
+            style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}
+            onTransitionEnd={onTransitionEnd}
+          >
+            {faces.labels.map((label, i) => (
+              <div
+                key={i}
+                className={`face face-${i} size-${labelSize(label)}${phase === "landed" && i === faces.target ? " winner" : ""}`}
+                aria-hidden="true"
+              >
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="dice-shadow" />
+      </div>
+
+      {phase === "idle" && (
+        <button type="button" className="btn primary big" onClick={roll}>
+          🎲 Roll the dice
         </button>
-      ) : (
-        <div className="reveal-result pop">
+      )}
+      {phase === "landed" && (
+        <div className="reveal-result pop" role="status">
           <p className="muted">You're the Secret Santa for</p>
           <p className="receiver">{receiver}</p>
           <p className="muted small">🤫 Keep it secret!</p>

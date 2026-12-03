@@ -35,6 +35,23 @@ export function derange(items) {
   }
 }
 
+/**
+ * Labels for the 6 faces of the reveal dice.
+ * `receiver` goes on a random face (`target`); the other faces get the other
+ * candidate names in random order, repeated if there are fewer than 5 of them.
+ */
+export function diceFaces(receiver, candidates) {
+  const others = shuffle([...new Set(candidates)].filter((n) => n !== receiver));
+  const target = randomInt(6);
+  const labels = [];
+  let k = 0;
+  for (let i = 0; i < 6; i++) {
+    if (i === target) labels.push(receiver);
+    else labels.push(others.length ? others[k++ % others.length] : receiver);
+  }
+  return { labels, target };
+}
+
 export const MIN_PLAYERS = 3;
 export const MAX_NAME = 40;
 

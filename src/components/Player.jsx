@@ -59,7 +59,7 @@ export default function Player({ uid }) {
         </section>
       );
     }
-    return <RevealCard name={me.name} receiver={assignment.value.receiver} />;
+    return <RevealCard name={me.name} receiver={assignment.value.receiver} candidates={players.filter((p) => p.uid !== uid).map((p) => p.name)} />;
   }
 
   return (

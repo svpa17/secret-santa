@@ -1,6 +1,6 @@
 // Run: npm test
 import assert from "node:assert/strict";
-import { checkNewName, derange, normalizeCode, playerList } from "../src/lib/santa.js";
+import { checkNewName, derange, diceFaces, normalizeCode, playerList } from "../src/lib/santa.js";
 
 let passed = 0;
 function test(name, fn) {
@@ -34,6 +34,21 @@ test("derange N=3 hits both possible derangements roughly evenly", () => {
   }
   assert.deepEqual(Object.keys(counts).sort(), ["BCA", "CAB"]);
   for (const c of Object.values(counts)) assert.ok(Math.abs(c - runs / 2) < runs * 0.05, JSON.stringify(counts));
+});
+
+test("diceFaces: 6 faces, receiver exactly on the target face", () => {
+  for (const others of [["Ben"], ["Ben", "Cat"], ["Ben", "Cat", "Dan", "Eve", "Fay", "Gus", "Hal"]]) {
+    for (let run = 0; run < 500; run++) {
+      const { labels, target } = diceFaces("Ana", ["Ana", ...others]);
+      assert.equal(labels.length, 6);
+      assert.ok(target >= 0 && target < 6);
+      assert.equal(labels[target], "Ana");
+      assert.equal(labels.filter((l) => l === "Ana").length, 1, "receiver only on one face");
+      for (const l of labels) assert.ok(l === "Ana" || others.includes(l));
+    }
+  }
+  const { labels } = diceFaces("Ana", []);
+  assert.deepEqual(labels, Array(6).fill("Ana"));
 });
 
 test("checkNewName", () => {
