@@ -1,6 +1,10 @@
 # 🎅 Secret Santa
 
-A small React + Vite website for running a Secret Santa draw with any number of players (3 or more). It runs on your PC, and anyone on the **same Wi‑Fi / network** can open it using your PC's IP address.
+A small React + Vite website for running a Secret Santa draw with any number of players (3 or more).
+
+**Live site:** https://svpa17.github.io/secret-santa/. It works from anywhere, on Wi‑Fi or mobile data. Every push to `main` redeploys it automatically through GitHub Actions.
+
+You can also run it on your PC, and anyone on the **same Wi‑Fi / network** can open it using your PC's IP address (see below).
 
 ## Run it (one time setup, then one command)
 You need [Node.js](https://nodejs.org) installed.
